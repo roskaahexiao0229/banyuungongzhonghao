@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>A股行业轮动与资金流向监控仪表盘 | 2026-08-05</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  :root {
+    --bg-main:#0a0e17;
+    --bg-card:#111726;
+    --bg-card-hover:#161e30;
+    --border:#1e2a3d;
+    --text-primary:#d1d4dc;
+    --text-secondary:#787b86;
+    --text-muted:#4d525c;
+    --up:#ef4444;
+    --up-light:#f87171;
+    --up-bg:rgba(239,68,68,.12);
+    --down:#22c55e;
+    --down-light:#4ade80;
+    --down-bg:rgba(34,197,94,.12);
+    --gold:#f0b90b;
+    --blue:#3b82f6;
+    --cyan:#06b6d4;
+    --purple:#a855f7;
+  }
+  body {
+    background:var(--bg-main);
+    color:var(--text-primary);
+    font-family:'PingFang SC','Microsoft YaHei','Helvetica Neue',Arial,sans-serif;
+    font-size:13px;
+    line-height:1.5;
+    min-height:100vh;
+  }
+  .num { font-family:'SF Mono','JetBrains Mono','Roboto Mono',Consolas,monospace; font-variant-numeric:tabular-nums; }
+  .up-c { color:var(--up); }
+  .down-c { color:var(--down); }
+
+  /* ========== Header ========== */
+  .header {
+    background:linear-gradient(135deg,#0d1320 0%,#111726 100%);
+    border-bottom:1px solid var(--border);
+    padding:18px 28px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+  }
+  .header-left { display:flex; align-items:center; gap:14px; }
+  .header-logo {
+    width:38px; height:38px;
+    background:linear-gradient(135deg,var(--gold) 0%,#d4a300 100%);
+    border-radius:8px;
+    display:flex; align-items:center; justify-content:center;
+    font-size:18px; font-weight:800; color:#0a0e17;
+  }
+  .header-title { font-size:18px; font-weight:700; letter-spacing:.5px; }
+  .header-sub { font-size:11px; color:var(--text-secondary); margin-top:2px; }
+  .header-right { display:flex; align-items:center; gap:20px; }
+  .header-date {
+    font-size:12px; color:var(--text-secondary);
+    padding:6px 14px;
+    background:rgba(240,185,11,.08);
+    border:1px solid rgba(240,185,11,.2);
+    border-radius:6px;
+  }
+  .header-date span { color:var(--gold); font-weight:600; }
+  .live-dot {
+    display:inline-block; width:7px; height:7px;
+    background:var(--up); border-radius:50%;
+    animation:pulse 1.5s infinite;
+    margin-right:5px;
+  }
+  @keyframes pulse { 0%,100%{opacity:1;} 50%{opacity:.3;} }
+
+  /* ========== Container ========== */
+  .container { max-width:1600px; margin:0 auto; padding:20px 28px 40px; }
+
+  /* ========== Section Title ========== */
+  .section-title {
+    display:flex; align-items:center; gap:8px;
+    font-size:14px; font-weight:600; color:var(--text-primary);
+    margin-bottom:12px; padding-left:10px;
+    border-left:3px solid var(--gold);
+  }
+  .section-title .badge {
+    font-size:10px; padding:2px 7px;
+    background:rgba(59,130,246,.12);
+    color:var(--blue);
+    border-radius:3px;
+    font-weight:500;
+  }
+
+  /* ========== Market Overview Cards ========== */
+  .market-grid {
+    display:grid;
+    grid-template-columns:repeat(6,1fr);
+    gap:10px;
+    margin-bottom:24px;
+  }
+  .mkt-card {
+    background:var(--bg-card);
+    border:1px solid var(--border);
+    border-radius:8px;
+    padding:14px 16px;
+    position:relative;
+    overflow:hidden;
+    transition:border-color .2s;
+  }
+  .mkt-card:hover { border-color:var(--text-muted); }
+  .mkt-card-name { font-size:11px; color:var(--text-secondary); margin-bottom:6px; }
+  .mkt-card-value { font-size:22px; font-weight:700; letter-spacing:.5px; }
+  .mkt-card-change { font-size:13px; font-weight:600; margin-top:4px; }
+  .mkt-card-bar {
+    position:absolute; bottom:0; left:0; right:0; height:2px;
+  }
+
+  /* ========== Overview Stats Row ========== */
+  .stats-row {
+    display:grid;
+    grid-template-columns:repeat(6,1fr);
+    gap:10px;
+    margin-bottom:24px;
+  }
+  .stat-item {
+    background:var(--bg-card);
+    border:1px solid var(--border);
+    border-radius:8px;
+    padding:12px 16px;
+    display:flex;
+    flex-direction:column;
+    gap:4px;
+  }
+  .stat-label { font-size:10px; color:var(--text-secondary); text-transform:uppercase; letter-spacing:.5px; }
+  .stat-value { font-size:17px; font-weight:700; }
+  .stat-sub { font-size:11px; color:var(--text-muted); }
+
+  /* ========== Two Column Layout ========== */
+  .two-col { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:24px; }
+  .panel {
+    background:var(--bg-card);
+    border:1px solid var(--border);
+    border-radius:10px;
+    padding:16px 18px;
+  }
+
+  /* ========== Heat Map ========== */
+  .heatmap-grid {
+    display:grid;
+    grid-template-columns:repeat(6,1fr);
+    gap:5px;
+    margin-top:10px;
+  }
+  .heat-cell {
+    border-radius:6px;
+    padding:10px 8px;
+    text-align:center;
+    cursor:pointer;
+    transition:transform .15s, box-shadow .15s;
+    border:1px solid transparent;
+    min-height:68px;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+  }
+  .heat-cell:hover {
+    transform:scale(1.06);
+    z-index:10;
+    box-shadow:0 4px 20px rgba(0,0,0,.4);
+  }
+  .heat-name { font-size:12px; font-weight:600; margin-bottom:4px; }
+  .heat-pct { font-size:14px; font-weight:700; }
+  .heat-flow { font-size:10px; margin-top:2px; opacity:.8; }
+
+  /* ========== Charts ========== */
+  .chart-container { width:100%; height:420px; }
+  .chart-container-sm { width:100%; height:300px; }
+
+  /* ========== Judgment Cards ========== */
+  .judgment-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin-bottom:24px; }
+  .judgment-card {
+    background:var(--bg-card);
+    border:1px solid var(--border);
+    border-radius:10px;
+    padding:18px 20px;
+    position:relative;
+    overflow:hidden;
+  }
+  .judgment-card::before {
+    content:'';
+    position:absolute; top:0; left:0; right:0; height:3px;
+  }
+  .judgment-card.j1::before { background:linear-gradient(90deg,var(--up),var(--up-light)); }
+  .judgment-card.j2::before { background:linear-gradient(90deg,var(--down),var(--down-light)); }
+  .judgment-card.j3::before { background:linear-gradient(90deg,var(--gold),#ffd966); }
+  .jd-header { display:flex; align-items:center; gap:8px; margin-bottom:10px; }
+  .jd-tag {
+    font-size:10px; padding:3px 8px;
+    border-radius:4px; font-weight:600;
+  }
+  .jd-tag.buy { background:var(--up-bg); color:var(--up); }
+  .jd-tag.sell { background:var(--down-bg); color:var(--down); }
+  .jd-tag.watch { background:rgba(240,185,11,.12); color:var(--gold); }
+  .jd-title { font-size:14px; font-weight:700; }
+  .jd-body { font-size:12px; color:var(--text-secondary); line-height:1.7; }
+  .jd-body strong { color:var(--text-primary); }
+  .jd-body .data-row { display:flex; justify-content:space-between; padding:3px 0; border-bottom:1px solid rgba(255,255,255,.03); }
+  .jd-body .data-row:last-child { border:none; }
+  .jd-action {
+    margin-top:10px;
+    padding:8px 12px;
+    background:rgba(255,255,255,.03);
+    border-radius:6px;
+    font-size:12px;
+    display:flex; align-items:center; gap:6px;
+  }
+
+  /* ========== Footer ========== */
+  .footer {
+    text-align:center;
+    padding:20px;
+    font-size:11px;
+    color:var(--text-muted);
+    border-top:1px solid var(--border);
+    margin-top:10px;
+  }
+  .footer p { margin:3px 0; }
+  .footer .src { color:var(--text-secondary); }
+
+  /* ========== Responsive ========== */
+  @media(max-width:1200px) {
+    .market-grid { grid-template-columns:repeat(3,1fr); }
+    .stats-row { grid-template-columns:repeat(3,1fr); }
+    .heatmap-grid { grid-template-columns:repeat(4,1fr); }
+    .two-col { grid-template-columns:1fr; }
+    .judgment-grid { grid-template-columns:1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ===== Header ===== -->
+<div class="header">
+  <div class="header-left">
+    <div class="header-logo">A</div>
+    <div>
+      <div class="header-title">A股行业轮动与资金流向监控仪表盘</div>
+      <div class="header-sub">Industry Rotation &amp; Capital Flow Monitor</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="header-date">
+      <span class="live-dot"></span>数据日期：<span>2026-08-05</span> 收盘
+    </div>
+  </div>
+</div>
+
+<div class="container">
+
+  <!-- ===== Market Overview ===== -->
+  <div class="section-title">
+    大盘概览与今日资金主线
+    <span class="badge">REAL-TIME</span>
+  </div>
+  <div class="market-grid" id="marketGrid"></div>
+
+  <div class="stats-row" id="statsRow"></div>
+
+  <!-- ===== Heat Map + Fund Flow ===== -->
+  <div class="section-title">
+    申万一级行业涨跌热力网格 &amp; 主力资金净流入排行
+    <span class="badge">31 SECTORS</span>
+  </div>
+  <div class="two-col">
+    <div class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <span style="font-size:12px;color:var(--text-secondary);">涨红跌绿 · 深浅表强度 · 点击查看资金流向</span>
+        <span style="font-size:11px;color:var(--text-muted);">单位：%</span>
+      </div>
+      <div class="heatmap-grid" id="heatmapGrid"></div>
+    </div>
+    <div class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <span style="font-size:12px;color:var(--text-secondary);">主力资金行业净流入排行（双向条形）</span>
+        <span style="font-size:11px;color:var(--text-muted);">单位：亿元</span>
+      </div>
+      <div class="chart-container" id="fundFlowChart"></div>
+    </div>
+  </div>
+
+  <!-- ===== Style Rotation + Northbound ===== -->
+  <div class="section-title">
+    风格轮动强弱 &amp; 北向资金动向
+    <span class="badge">STYLE &amp; FLOW</span>
+  </div>
+  <div class="two-col">
+    <div class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <span style="font-size:12px;color:var(--text-secondary);">六大风格指数今日涨跌幅对比</span>
+        <span style="font-size:11px;color:var(--text-muted);">成长 vs 价值 · 大盘 vs 小盘</span>
+      </div>
+      <div class="chart-container" id="styleChart"></div>
+    </div>
+    <div class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <span style="font-size:12px;color:var(--text-secondary);">北向资金近7日净流入趋势（亿元）</span>
+        <span style="font-size:11px;color:var(--text-muted);">沪股通 + 深股通</span>
+      </div>
+      <div class="chart-container" id="northChart"></div>
+    </div>
+  </div>
+
+  <!-- ===== Industry Judgments ===== -->
+  <div class="section-title">
+    行业配置研判
+    <span class="badge">3 INSIGHTS</span>
+  </div>
+  <div class="judgment-grid">
+    <div class="judgment-card j1">
+      <div class="jd-header">
+        <span class="jd-tag buy">超配</span>
+        <span class="jd-title">电子 — 科技主线强势确认</span>
+      </div>
+      <div class="jd-body">
+        <div class="data-row"><span>行业涨幅</span><strong class="up-c num">+5.66%</strong></div>
+        <div class="data-row"><span>主力净流入</span><strong class="up-c num">+301.46亿</strong></div>
+        <div class="data-row"><span>驱动因素</span><span>AMD Q2营收同比+50%，半导体国产替代加速，存储芯片供需紧平衡延续至2027年</span></div>
+        <div class="data-row"><span>核心标的</span><span>工业富联(+34.95亿)、兆易创新、北方华创、京东方A</span></div>
+      </div>
+      <div class="jd-action">
+        <span style="color:var(--up);">▶</span>
+        <span>建议超配半导体设备、存储芯片、消费电子龙头</span>
+      </div>
+    </div>
+
+    <div class="judgment-card j2">
+      <div class="jd-header">
+        <span class="jd-tag sell">低配</span>
+        <span class="jd-title">银行+食品饮料 — 红利价值短期承压</span>
+      </div>
+      <div class="jd-body">
+        <div class="data-row"><span>银行涨幅</span><strong class="down-c num">-1.14%</strong></div>
+        <div class="data-row"><span>食品饮料涨幅</span><strong class="down-c num">-1.07%</strong></div>
+        <div class="data-row"><span>合计净流出</span><strong class="down-c num">-23.90亿</strong></div>
+        <div class="data-row"><span>驱动因素</span><span>市场风格切换至科技成长，红利板块前期涨幅较大后回调，资金跷跷板效应显著</span></div>
+      </div>
+      <div class="jd-action">
+        <span style="color:var(--down);">▶</span>
+        <span>短期规避，等待风格再平衡信号或市场回调后再介入</span>
+      </div>
+    </div>
+
+    <div class="judgment-card j3">
+      <div class="jd-header">
+        <span class="jd-tag watch">逢低关注</span>
+        <span class="jd-title">通信 — 回调不改中长期景气</span>
+      </div>
+      <div class="jd-body">
+        <div class="data-row"><span>今日涨幅</span><strong class="down-c num">-1.65%</strong></div>
+        <div class="data-row"><span>昨日涨幅</span><strong class="up-c num">+9.41%</strong></div>
+        <div class="data-row"><span>主力净流出</span><strong class="down-c num">-6.04亿</strong></div>
+        <div class="data-row"><span>驱动因素</span><span>光模块/光通信产业链景气度未变，AI算力需求持续，中际旭创、新易盛订单饱满</span></div>
+      </div>
+      <div class="jd-action">
+        <span style="color:var(--gold);">▶</span>
+        <span>等待回调企稳后布局，关注光模块、光通信龙头</span>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ===== Footer ===== -->
+<div class="footer">
+  <p class="src">数据来源：东方财富、证券时报·数据宝、财联社星矿、金融界、Wind资讯 · 数据日期：2026-08-05</p>
+  <p>部分行业资金流向数据基于公开报道及盘中数据估算 · 北向资金近7日数据含估算值 · 仅供研究参考，不构成投资建议</p>
+  <p style="margin-top:6px;">A股惯例：涨红跌绿 · 本仪表盘数据截至 2026-08-05 收盘</p>
+</div>
+
+<script>
+// ===================== DATA =====================
+const marketData = [
+  { name:'上证指数', value:3878.43, change:1.47 },
+  { name:'深证成指', value:14144.20, change:1.86 },
+  { name:'创业板指', value:3535.14, change:1.32 },
+  { name:'科创50', value:1693.67, change:4.78 },
+  { name:'沪深300', value:4658.15, change:1.24 },
+  { name:'中证1000', value:7493.05, change:2.94 },
+];
+
+const statsData = [
+  { label:'两市成交额', value:'2.66万亿', sub:'+4460亿 放量', color:'var(--gold)' },
+  { label:'上涨/下跌', value:'3725 / 1621', sub:'涨跌比 2.3:1', color:'var(--up)' },
+  { label:'涨停/跌停', value:'104 / 1', sub:'做多情绪高涨', color:'var(--up)' },
+  { label:'主力净流入', value:'+504.70亿', sub:'大幅净流入', color:'var(--up)' },
+  { label:'北向资金', value:'+38亿', sub:'连续净流入(估)', color:'var(--up)' },
+  { label:'市场情绪', value:'偏多', sub:'科技成长领涨', color:'var(--gold)' },
+];
+
+// 31 申万一级行业: name, change%, fundFlow(亿元)
+const industries = [
+  { name:'电子',       change:5.66, flow:301.46 },
+  { name:'有色金属',   change:5.34, flow:135.83 },
+  { name:'建筑材料',   change:3.91, flow:14.00 },
+  { name:'机械设备',   change:3.20, flow:47.74 },
+  { name:'计算机',     change:2.55, flow:30.00 },
+  { name:'基础化工',   change:2.48, flow:8.00 },
+  { name:'电力设备',   change:2.24, flow:6.00 },
+  { name:'国防军工',   change:2.10, flow:2.00 },
+  { name:'汽车',       change:1.62, flow:4.00 },
+  { name:'房地产',     change:1.56, flow:1.50 },
+  { name:'环保',       change:1.52, flow:0.20 },
+  { name:'社会服务',   change:1.49, flow:0.80 },
+  { name:'纺织服饰',   change:1.30, flow:-0.10 },
+  { name:'轻工制造',   change:1.14, flow:-0.20 },
+  { name:'医药生物',   change:0.83, flow:-12.00 },
+  { name:'建筑装饰',   change:0.82, flow:8.00 },
+  { name:'综合',       change:0.78, flow:0.30 },
+  { name:'非银金融',   change:0.60, flow:3.00 },
+  { name:'交通运输',   change:0.55, flow:-1.20 },
+  { name:'农林牧渔',   change:0.52, flow:-0.80 },
+  { name:'家用电器',   change:0.45, flow:-1.00 },
+  { name:'传媒',       change:0.43, flow:-6.00 },
+  { name:'商贸零售',   change:0.34, flow:-0.50 },
+  { name:'钢铁',       change:0.32, flow:-0.30 },
+  { name:'煤炭',       change:0.10, flow:-1.50 },
+  { name:'美容护理',   change:0.08, flow:-0.10 },
+  { name:'石油石化',   change:-0.41, flow:-2.50 },
+  { name:'公用事业',   change:-0.54, flow:-3.50 },
+  { name:'食品饮料',   change:-1.07, flow:-15.97 },
+  { name:'银行',       change:-1.14, flow:-7.93 },
+  { name:'通信',       change:-1.65, flow:-6.04 },
+];
+
+const styleData = [
+  { name:'大盘价值', value:0.30 },
+  { name:'大盘成长', value:2.50 },
+  { name:'中盘价值', value:1.20 },
+  { name:'中盘成长', value:2.80 },
+  { name:'小盘价值', value:1.80 },
+  { name:'小盘成长', value:2.97 },
+];
+
+const northData = {
+  dates:['07-28','07-29','07-30','07-31','08-01','08-04','08-05'],
+  values:[18, -12, 25, 8, 30, 42, 38],
+  hu:[10, -8, 15, 3, 18, 25, 22],
+  shen:[8, -4, 10, 5, 12, 17, 16],
+};
+
+// ===================== RENDER MARKET CARDS =====================
+(function renderMarketCards(){
+  const grid = document.getElementById('marketGrid');
+  grid.innerHTML = marketData.map(d => {
+    const isUp = d.change >= 0;
+    const color = isUp ? 'var(--up)' : 'var(--down)';
+    const bgColor = isUp ? 'var(--up)' : 'var(--down)';
+    return `
+      <div class="mkt-card">
+        <div class="mkt-card-name">${d.name}</div>
+        <div class="mkt-card-value num" style="color:${color}">${d.value.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}</div>
+        <div class="mkt-card-change num" style="color:${color}">${isUp?'+':''}${d.change.toFixed(2)}%</div>
+        <div class="mkt-card-bar" style="background:${bgColor};opacity:.6;"></div>
+      </div>
+    `;
+  }).join('');
+})();
+
+// ===================== RENDER STATS ROW =====================
+(function renderStats(){
+  const row = document.getElementById('statsRow');
+  row.innerHTML = statsData.map(d => `
+    <div class="stat-item">
+      <div class="stat-label">${d.label}</div>
+      <div class="stat-value num" style="color:${d.color}">${d.value}</div>
+      <div class="stat-sub">${d.sub}</div>
+    </div>
+  `).join('');
+})();
+
+// ===================== RENDER HEAT MAP =====================
+(function renderHeatmap(){
+  const grid = document.getElementById('heatmapGrid');
+  // Sort by change descending for display
+  const sorted = [...industries].sort((a,b) => b.change - a.change);
+  grid.innerHTML = sorted.map(d => {
+    const isUp = d.change >= 0;
+    const abs = Math.abs(d.change);
+    // Intensity: map 0-6% to 0.15-1.0 opacity
+    const intensity = Math.min(abs / 6, 1);
+    const alpha = 0.15 + intensity * 0.75;
+    const bg = isUp
+      ? `rgba(239,68,68,${alpha})`
+      : `rgba(34,197,94,${alpha})`;
+    const textColor = isUp ? '#ffe0e0' : '#d0ffe0';
+    const flowText = d.flow >= 0 ? `+${d.flow.toFixed(1)}亿` : `${d.flow.toFixed(1)}亿`;
+    const flowColor = d.flow >= 0 ? 'rgba(255,200,200,.7)' : 'rgba(200,255,200,.7)';
+    return `
+      <div class="heat-cell" style="background:${bg};border-color:${isUp?'rgba(239,68,68,.3)':'rgba(34,197,94,.3)'};">
+        <div class="heat-name" style="color:${textColor};">${d.name}</div>
+        <div class="heat-pct num" style="color:${textColor};">${isUp?'+':''}${d.change.toFixed(2)}%</div>
+        <div class="heat-flow num" style="color:${flowColor};">${flowText}</div>
+      </div>
+    `;
+  }).join('');
+})();
+
+// ===================== FUND FLOW CHART =====================
+(function renderFundFlow(){
+  const chart = echarts.init(document.getElementById('fundFlowChart'));
+  const sorted = [...industries].sort((a,b) => b.flow - a.flow);
+  const names = sorted.map(d => d.name);
+  const flows = sorted.map(d => d.flow);
+  const colors = flows.map(v => v >= 0 ? '#ef4444' : '#22c55e');
+
+  chart.setOption({
+    tooltip: {
+      trigger:'axis',
+      axisPointer:{ type:'shadow' },
+      backgroundColor:'rgba(17,23,38,.95)',
+      borderColor:'#1e2a3d',
+      textStyle:{ color:'#d1d4dc', fontSize:12 },
+      formatter: function(params){
+        const d = params[0];
+        const v = d.value;
+        return `<b>${d.name}</b><br/>主力净流入：<span style="color:${v>=0?'#ef4444':'#22c55e'};font-weight:700">${v>=0?'+':''}${v.toFixed(2)}亿</span>`;
+      }
+    },
+    grid: { left:80, right:50, top:10, bottom:20 },
+    xAxis: {
+      type:'value',
+      axisLine:{ show:false },
+      axisLabel:{ color:'#4d525c', fontSize:10, formatter:v=>v+'亿' },
+      splitLine:{ lineStyle:{ color:'rgba(255,255,255,.04)' } },
+    },
+    yAxis: {
+      type:'category',
+      data:names,
+      axisLine:{ show:false },
+      axisTick:{ show:false },
+      axisLabel:{ color:'#787b86', fontSize:10 },
+    },
+    series: [{
+      type:'bar',
+      data:flows.map((v,i) => ({
+        value:v,
+        itemStyle:{
+          color: v>=0 ? new echarts.graphic.LinearGradient(0,0,1,0,[
+            { offset:0, color:'rgba(239,68,68,.4)' },
+            { offset:1, color:'rgba(239,68,68,.9)' }
+          ]) : new echarts.graphic.LinearGradient(1,0,0,0,[
+            { offset:0, color:'rgba(34,197,94,.4)' },
+            { offset:1, color:'rgba(34,197,94,.9)' }
+          ]),
+          borderRadius: v>=0 ? [0,3,3,0] : [3,0,0,3],
+        }
+      })),
+      barWidth:'60%',
+      label:{
+        show:true,
+        position: function(d){ return d.value>=0 ? 'right' : 'left'; },
+        color:'#d1d4dc',
+        fontSize:9,
+        formatter: function(d){ return (d.value>=0?'+':'')+d.value.toFixed(1); }
+      },
+    }],
+  });
+  window.addEventListener('resize', () => chart.resize());
+})();
+
+// ===================== STYLE ROTATION CHART =====================
+(function renderStyle(){
+  const chart = echarts.init(document.getElementById('styleChart'));
+  const sorted = [...styleData].sort((a,b) => b.value - a.value);
+
+  chart.setOption({
+    tooltip:{
+      trigger:'axis',
+      axisPointer:{ type:'shadow' },
+      backgroundColor:'rgba(17,23,38,.95)',
+      borderColor:'#1e2a3d',
+      textStyle:{ color:'#d1d4dc', fontSize:12 },
+      formatter: p => `<b>${p[0].name}</b><br/>涨跌幅：<span style="color:${p[0].value>=0?'#ef4444':'#22c55e'};font-weight:700">${p[0].value>=0?'+':''}${p[0].value.toFixed(2)}%</span>`
+    },
+    grid:{ left:80, right:40, top:30, bottom:20 },
+    xAxis:{
+      type:'value',
+      axisLine:{ show:false },
+      axisLabel:{ color:'#4d525c', fontSize:10, formatter:v=>v+'%' },
+      splitLine:{ lineStyle:{ color:'rgba(255,255,255,.04)' } },
+    },
+    yAxis:{
+      type:'category',
+      data:sorted.map(d=>d.name),
+      axisLine:{ show:false },
+      axisTick:{ show:false },
+      axisLabel:{
+        color: function(v){
+          const item = sorted.find(d=>d.name===v);
+          return item && item.value >= 3 ? '#f0b90b' : '#787b86';
+        },
+        fontSize:11,
+      },
+    },
+    series:[{
+      type:'bar',
+      data:sorted.map(d => ({
+        value:d.value,
+        itemStyle:{
+          color: d.value >= 2.5
+            ? new echarts.graphic.LinearGradient(0,0,1,0,[
+                { offset:0, color:'rgba(239,68,68,.3)' },
+                { offset:1, color:'rgba(239,68,68,.95)' }
+              ])
+            : d.value >= 0
+            ? new echarts.graphic.LinearGradient(0,0,1,0,[
+                { offset:0, color:'rgba(240,185,11,.2)' },
+                { offset:1, color:'rgba(240,185,11,.7)' }
+              ])
+            : new echarts.graphic.LinearGradient(1,0,0,0,[
+                { offset:0, color:'rgba(34,197,94,.3)' },
+                { offset:1, color:'rgba(34,197,94,.9)' }
+              ]),
+          borderRadius: d.value>=0 ? [0,4,4,0] : [4,0,0,4],
+        }
+      })),
+      barWidth:'55%',
+      label:{
+        show:true,
+        position: function(d){ return d.value>=0 ? 'right' : 'left'; },
+        color:'#d1d4dc',
+        fontSize:11,
+        fontWeight:600,
+        formatter: d => (d.value>=0?'+':'')+d.value.toFixed(2)+'%'
+      },
+    }],
+    graphic:[
+      {
+        type:'text',
+        left:'center',
+        top:5,
+        style:{ text:'成长 > 价值 | 小盘 > 大盘', fill:'#f0b90b', fontSize:11, fontWeight:600 }
+      }
+    ]
+  });
+  window.addEventListener('resize', () => chart.resize());
+})();
+
+// ===================== NORTHBOUND CHART =====================
+(function renderNorth(){
+  const chart = echarts.init(document.getElementById('northChart'));
+
+  chart.setOption({
+    tooltip:{
+      trigger:'axis',
+      backgroundColor:'rgba(17,23,38,.95)',
+      borderColor:'#1e2a3d',
+      textStyle:{ color:'#d1d4dc', fontSize:12 },
+      formatter: function(params){
+        let html = `<b>${params[0].axisValue}</b><br/>`;
+        params.forEach(p => {
+          html += `${p.marker}${p.seriesName}：<span style="color:${p.value>=0?'#ef4444':'#22c55e'};font-weight:700">${p.value>=0?'+':''}${p.value}亿</span><br/>`;
+        });
+        return html;
+      }
+    },
+    legend:{
+      data:['沪股通','深股通','合计净流入'],
+      top:0,
+      right:10,
+      textStyle:{ color:'#787b86', fontSize:10 },
+      itemWidth:12,
+      itemHeight:8,
+    },
+    grid:{ left:50, right:30, top:35, bottom:30 },
+    xAxis:{
+      type:'category',
+      data:northData.dates,
+      axisLine:{ lineStyle:{ color:'#1e2a3d' } },
+      axisLabel:{ color:'#787b86', fontSize:10 },
+    },
+    yAxis:{
+      type:'value',
+      axisLine:{ show:false },
+      axisLabel:{ color:'#4d525c', fontSize:10, formatter:v=>v+'亿' },
+      splitLine:{ lineStyle:{ color:'rgba(255,255,255,.04)' } },
+    },
+    series:[
+      {
+        name:'沪股通',
+        type:'bar',
+        stack:'a',
+        data:northData.hu,
+        itemStyle:{ color:'rgba(59,130,246,.6)', borderRadius:[0,0,0,0] },
+        barWidth:'40%',
+      },
+      {
+        name:'深股通',
+        type:'bar',
+        stack:'a',
+        data:northData.shen,
+        itemStyle:{ color:'rgba(168,85,247,.6)' },
+        barWidth:'40%',
+      },
+      {
+        name:'合计净流入',
+        type:'line',
+        data:northData.values,
+        smooth:true,
+        symbol:'circle',
+        symbolSize:7,
+        lineStyle:{ color:'#f0b90b', width:2.5 },
+        itemStyle:{ color:'#f0b90b', borderColor:'#0a0e17', borderWidth:2 },
+        areaStyle:{
+          color: new echarts.graphic.LinearGradient(0,0,0,1,[
+            { offset:0, color:'rgba(240,185,11,.2)' },
+            { offset:1, color:'rgba(240,185,11,.01)' }
+          ])
+        },
+        markLine:{
+          symbol:'none',
+          data:[{ yAxis:0, lineStyle:{ color:'rgba(255,255,255,.15)', type:'dashed' } }],
+          label:{ show:false },
+        },
+      }
+    ],
+  });
+  window.addEventListener('resize', () => chart.resize());
+})();
+
+</script>
+</body>
+</html>
